@@ -56,16 +56,34 @@ namespace StageTourCustomSongs.Audio
             if (instance.handle == IntPtr.Zero) throw new InvalidOperationException("Could not create the song FMOD event.");
 
             Sessions[instance.handle] = new Session { SongTitle = song.Title, Files = files, CoreSystem = core };
-            Check(Native.FMOD_Studio_EventInstance_SetCallback(instance.handle, CallbackPtr,CB_CREATE_SOUND | CB_DESTROY_SOUND | CB_DESTROYED), "setCallback");
+            bool released = false;
+            try
+            {
+                Check(Native.FMOD_Studio_EventInstance_SetCallback(instance.handle, CallbackPtr,CB_CREATE_SOUND | CB_DESTROY_SOUND | CB_DESTROYED), "setCallback");
 
-            instance.setPaused(true);
-            instance.start();
-            studio.flushCommands();
-            try { FMODExtensions.waitTillReady(instance, new Il2CppSystem.Threading.CancellationToken(), 5f); }
-            catch (Exception e) { Plugin.Verbose("waitTillReady: " + e.Message); }
+                instance.setPaused(true);
+                Check((int)instance.start(), "start");
+                // As the game does for its own songs: FMOD destroys the instance once it stops, which also ends
+                // the session (CB_DESTROYED). The game's SongAudio only ever stops it, never releases it.
+                instance.release();
+                released = true;
+                studio.flushCommands();
+                try { FMODExtensions.waitTillReady(instance, new Il2CppSystem.Threading.CancellationToken(), 5f); }
+                catch (Exception e) { Plugin.Verbose("waitTillReady: " + e.Message); }
 
-            Plugin.Verbose($"[{song.Title}] audio ready: {string.Join(", ", files.Select(f => f.Key + "=" + Path.GetFileName(f.Value)))}, {lengthMs} ms");
-            return new SongAudio(instance, song.Title, lengthMs, speed);
+                Plugin.Verbose($"[{song.Title}] audio ready: {string.Join(", ", files.Select(f => f.Key + "=" + Path.GetFileName(f.Value)))}, {lengthMs} ms");
+                return new SongAudio(instance, song.Title, lengthMs, speed);
+            }
+            catch
+            {
+                // No SongAudio will ever stop this instance, so stop and free it here.
+                instance.stop(FMOD.Studio.STOP_MODE.IMMEDIATE);
+                if (!released) instance.release();
+                studio.flushCommands();
+                // CB_DESTROYED does this too, but never arrives if setCallback was what failed.
+                Sessions.TryRemove(instance.handle, out _);
+                throw;
+            }
         }
 
         private static long LengthOf(IntPtr core, string path)
@@ -128,7 +146,7 @@ namespace StageTourCustomSongs.Audio
                 }
                 else if (type == CB_DESTROYED)
                 {
-                    Sessions.TryRemove(instance, out _);
+                    if (Sessions.TryRemove(instance, out var ended)) Plugin.Verbose($"[{ended.SongTitle}] audio released, {Sessions.Count} still open");
                 }
             }
             catch (Exception e)
