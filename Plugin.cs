@@ -25,6 +25,7 @@ namespace StageTourCustomSongs
         internal static ConfigEntry<bool> DisableStatSaving;
         internal static ConfigEntry<bool> GeneratePadCharts;
         internal static ConfigEntry<bool> GenerateCameraCuts;
+        internal static ConfigEntry<bool> GenerateLighting;
         internal static ConfigEntry<bool> ComputeRatings;
         internal static ConfigEntry<bool> VerboseLogging;
         internal static ConfigEntry<bool> DumpOfficialChart;
@@ -54,7 +55,9 @@ namespace StageTourCustomSongs
             GeneratePadCharts = Config.Bind("Charts", "GeneratePadCharts", true,
                 "Generate 4-lane and 5-lane pad charts from the guitar part (or bass if there is no guitar).");
             GenerateCameraCuts = Config.Bind("Charts", "GenerateCameraCuts", true,
-                "Cut between venue cameras on measures, sections and solos. Custom charts have no camera data, so without this the camera barely changes.");
+                "Cut between venue cameras on beats, sections and solos. Custom charts have no camera data, so without this the camera barely changes.");
+            GenerateLighting = Config.Bind("Charts", "GenerateLighting", true,
+                "Change the venue lighting and the performers' moods to follow the song's sections.");
             ComputeRatings = Config.Bind("Charts", "ComputeDifficultyRatings", true,
                 "Build every chart once at startup to compute the game's difficulty ratings. Turn off to speed up startup with huge libraries.");
             VerboseLogging = Config.Bind("Debug", "VerboseLogging", false, "Log extra detail while scanning and loading songs.");

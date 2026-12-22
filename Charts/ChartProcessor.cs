@@ -56,6 +56,7 @@ namespace StageTourCustomSongs.Charts
         public readonly List<(long us, RawBeat type)> Beats = new();
         public readonly List<(long us, string name)> Sections = new();
         public long EndUs, NoteEndUs;
+        public string Genre = "";
 
         public PFiveFret Guitar;   // -> FiveFretGuitar
         public PFiveFret Rhythm;   // -> FiveFretRhythm (from PART BASS, or PART RHYTHM)
@@ -93,7 +94,7 @@ namespace StageTourCustomSongs.Charts
 
         public static ProcessedChart Process(RawChart raw, SongIni ini, long delayUs, bool generatePads)
         {
-            var p = new ProcessedChart { Resolution = raw.Resolution };
+            var p = new ProcessedChart { Resolution = raw.Resolution, Genre = ini.Str("genre") };
             var tm = new TempoMap(raw, delayUs);
             foreach (var t in tm.Segments) p.Tempos.Add((t.Tick, t.Uspq, t.Us));
             foreach (var ts in raw.TimeSigs) p.TimeSigs.Add((ts.Tick, Math.Max(1, ts.Numerator), Math.Clamp(ts.DenominatorExp, 0, 6)));

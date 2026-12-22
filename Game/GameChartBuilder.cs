@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Il2CppInterop.Runtime;
+using Il2CppInterop.Runtime.InteropTypes;
 using Il2CppInterop.Runtime.InteropTypes.Arrays;
 using RebirthCommon.Info;
 using RebirthCommon.Lists;
@@ -28,6 +29,7 @@ namespace StageTourCustomSongs.Game
 
             if (chart.Venue == null) chart._Venue_k__BackingField = new VenueTrack();
             if (Plugin.GenerateCameraCuts.Value) WriteCameraCuts(chart.Venue, p);
+            if (Plugin.GenerateLighting.Value) WriteLighting(chart.Venue, p);
             if (chart.LeadVocals == null) chart._LeadVocals_k__BackingField = VocalsTrack.CreateLead();
 
             var guitar = chart.FiveFretGuitar ?? (chart._FiveFretGuitar_k__BackingField = new FiveFretTrack());
@@ -128,50 +130,96 @@ namespace StageTourCustomSongs.Game
             }
         }
 
-        // ------------------------------------------------------------------ camera cuts
+        // ------------------------------------------------------------------ venue
 
         /// <summary>
         /// VenueCameraManager.ChartUpdate treats a cut without any camera names as "pick a random camera", using the
-        /// current performer priority and the time to the next cut. So each entry is a time and a null string array.
+        /// current performer priority and avoidance and the time to the next cut. So each cut has a null string array.
         /// </summary>
         private static void WriteCameraCuts(VenueTrack venue, ProcessedChart p)
         {
             try
             {
-                var cuts = CameraCutGenerator.Generate(p);
-                IntPtr list = IL2CPP.Il2CppObjectBaseToPtrNotNull(venue.CameraCuts);
-                IntPtr listClass = IL2CPP.il2cpp_object_get_class(list);
+                var cuts = VenueGenerator.Cuts(p);
 
-                // Take the element type from the list itself; the interop has no reliable class for (Microseconds, string[]).
-                IntPtr bufferField = IL2CPP.GetIl2CppField(listClass, "_buffer");
-                IntPtr arrayClass = IL2CPP.il2cpp_class_from_type(IL2CPP.il2cpp_field_get_type(bufferField));
-                IntPtr elemClass = IL2CPP.il2cpp_class_get_element_class(arrayClass);
-                int size = Il2CppUtil.ValueSize(elemClass);
-                int timeOffset = Il2CppUtil.FieldOffset(elemClass, "Item1");
-                if (!IL2CPP.il2cpp_class_is_valuetype(elemClass) || size != 16 || timeOffset != 0 || Il2CppUtil.FieldOffset(elemClass, "Item2") != 8)
-                    throw new NotSupportedException("the game's camera cut layout has changed");
-
-                // The game reads the focus lists on every cut, so fill them before the cuts themselves.
+                // The game reads these on every cut, so fill them before the cuts themselves.
                 var focus = new List<(Microseconds, PerformerKindFlag)>();
+                var avoid = new List<(Microseconds, PerformerKindFlag)>();
                 for (int i = 0; i < cuts.Count; i++)
+                {
                     if (i == 0 || cuts[i].focus != cuts[i - 1].focus)
                         focus.Add((Il2CppUtil.Us(cuts[i].us), (PerformerKindFlag)cuts[i].focus));
+                    if (i == 0 || cuts[i].avoid != cuts[i - 1].avoid)
+                        avoid.Add((Il2CppUtil.Us(cuts[i].us), (PerformerKindFlag)cuts[i].avoid));
+                }
                 Il2CppUtil.AppendPairs(venue.PerformerPriorities, focus);
-                Il2CppUtil.AppendPairs(venue.PerformerAvoidances, new List<(Microseconds, PerformerKindFlag)> { (Il2CppUtil.Us(0), PerformerKindFlag.None) });
+                Il2CppUtil.AppendPairs(venue.PerformerAvoidances, avoid);
 
-                IntPtr array = IL2CPP.il2cpp_array_new(elemClass, (ulong)cuts.Count); // zeroed, so every name array is null
-                byte* data = (byte*)array + IntPtr.Size * 4;
-                for (int i = 0; i < cuts.Count; i++) *(long*)(data + i * size + timeOffset) = cuts[i].us;
+                WriteEvents(venue.CameraCuts, cuts.Select(c => c.us).ToList(), null);
 
-                IL2CPP.il2cpp_gc_wbarrier_set_field(list, list + (int)IL2CPP.il2cpp_field_get_offset(bufferField), array);
-                *(int*)(list + (int)IL2CPP.il2cpp_field_get_offset(IL2CPP.GetIl2CppField(listClass, "<Count>k__BackingField"))) = cuts.Count;
-
-                Plugin.Verbose($"{venue.CameraCuts.Count} camera cuts, {venue.PerformerPriorities.Count} focus changes");
+                Plugin.Verbose($"{venue.CameraCuts.Count} camera cuts, {venue.PerformerPriorities.Count} focus changes, {venue.PerformerAvoidances.Count} avoidance changes");
             }
             catch (Exception e)
             {
                 Plugin.L.LogWarning("Could not add camera cuts: " + e.Message);
             }
+        }
+
+        private static void WriteLighting(VenueTrack venue, ProcessedChart p)
+        {
+            try
+            {
+                var (lighting, moods) = VenueGenerator.Lighting(p);
+                WriteEvents(venue.Lighting, lighting.Select(l => l.us).ToList(), lighting.Select(l => l.palette).ToList());
+                Il2CppUtil.AppendPairs(venue.Moods, moods.Select(m => (Il2CppUtil.Us(m.us), (Mood)m.mood)).ToList());
+
+                Plugin.Verbose($"{venue.Lighting.Count} lighting changes, {venue.Moods.Count} mood changes");
+            }
+            catch (Exception e)
+            {
+                Plugin.L.LogWarning("Could not add lighting: " + e.Message);
+            }
+        }
+
+        /// <summary>
+        /// Fills an empty ManagedList of (Microseconds, string[]). With no names every array is left null (camera cuts).
+        /// Otherwise each event gets an array holding its one name (lighting, where the game fails on a null or empty one).
+        /// </summary>
+        private static void WriteEvents(Il2CppObjectBase target, List<long> times, List<string> names)
+        {
+            if (names != null && (names.Count != times.Count || names.Any(string.IsNullOrEmpty)))
+                throw new ArgumentException("every lighting event needs a name");
+
+            IntPtr list = IL2CPP.Il2CppObjectBaseToPtrNotNull(target);
+            IntPtr listClass = IL2CPP.il2cpp_object_get_class(list);
+
+            // Take the element type from the list itself; the interop has no reliable class for (Microseconds, string[]).
+            IntPtr bufferField = IL2CPP.GetIl2CppField(listClass, "_buffer");
+            IntPtr arrayClass = IL2CPP.il2cpp_class_from_type(IL2CPP.il2cpp_field_get_type(bufferField));
+            IntPtr elemClass = IL2CPP.il2cpp_class_get_element_class(arrayClass);
+            int size = Il2CppUtil.ValueSize(elemClass);
+            int timeOffset = Il2CppUtil.FieldOffset(elemClass, "Item1");
+            int namesOffset = Il2CppUtil.FieldOffset(elemClass, "Item2");
+            if (!IL2CPP.il2cpp_class_is_valuetype(elemClass) || size != 16 || timeOffset != 0 || namesOffset != 8)
+                throw new NotSupportedException("the game's venue event layout has changed");
+
+            IntPtr array = IL2CPP.il2cpp_array_new(elemClass, (ulong)times.Count); // zeroed, so every name array is null
+            // Attach the array before allocating anything else, so the game's GC can see it. Count is still zero.
+            IL2CPP.il2cpp_gc_wbarrier_set_field(list, list + (int)IL2CPP.il2cpp_field_get_offset(bufferField), array);
+
+            byte* data = (byte*)array + IntPtr.Size * 4;
+            for (int i = 0; i < times.Count; i++)
+            {
+                byte* element = data + i * size;
+                *(long*)(element + timeOffset) = times[i];
+                if (names == null) continue;
+                var strings = new Il2CppStringArray(new[] { names[i] });
+                IL2CPP.il2cpp_gc_wbarrier_set_field(array, (IntPtr)(element + namesOffset), IL2CPP.Il2CppObjectBaseToPtrNotNull(strings));
+                GC.KeepAlive(strings);
+            }
+
+            *(int*)(list + (int)IL2CPP.il2cpp_field_get_offset(IL2CPP.GetIl2CppField(listClass, "<Count>k__BackingField"))) = times.Count;
+            GC.KeepAlive(target);
         }
 
         // ------------------------------------------------------------------ guitar / bass
