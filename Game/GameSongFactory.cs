@@ -346,13 +346,21 @@ namespace StageTourCustomSongs.Game
             fixed (byte* p = bytes)
             {
                 var span = new SpanWrapper { Begin = (IntPtr)p, Length = bytes.Length };
-                ok = _loadImage(tex.m_CachedPtr, (IntPtr)(&span), true);
+                ok = _loadImage(tex.m_CachedPtr, (IntPtr)(&span), false);
             }
             if (!ok)
             {
                 UnityEngine.Object.Destroy(tex);
                 return null;
             }
+            // Covers stay loaded because the game keeps using them, so compress them to a quarter of the size or less.
+            try
+            {
+                if (tex.width % 4 == 0 && tex.height % 4 == 0) tex.Compress(false);
+                tex.Apply(false, true); // also frees the copy in main memory
+            }
+            catch (Exception e) { Plugin.Verbose("Could not compress album art: " + e.Message); }
+            Plugin.Verbose($"Album art {tex.width}x{tex.height} {tex.format}");
             tex.name = "CustomSongArt";
             tex.hideFlags = HideFlags.DontUnloadUnusedAsset;
             return tex;
