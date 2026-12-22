@@ -30,7 +30,7 @@ namespace StageTourCustomSongs
             Patch(h, AccessTools.Method(typeof(SongEntryExtensions.__c__DisplayClass3_0), "_LoadLipSync_b__0"), prefix: nameof(LoadLipSync_Prefix));
             Patch(h, AccessTools.Method(typeof(SongEntryExtensions.__c__DisplayClass0_0), "_LoadAudio_b__0"), prefix: nameof(LoadAudio_Prefix));
             Patch(h, AccessTools.Method(typeof(GameplayManager), nameof(GameplayManager.Awake)), postfix: nameof(GameplayStart_Postfix));
-            Patch(h, AccessTools.Method(typeof(GameplayManager), nameof(GameplayManager.SpawnPlayers)), postfix: nameof(GameplayStart_Postfix));
+            Patch(h, AccessTools.Method(typeof(GameplayManager), nameof(GameplayManager.SpawnPlayers)), postfix: nameof(SpawnPlayers_Postfix));
         }
 
         private static void Patch(Harmony h, System.Reflection.MethodInfo target, string prefix = null, string postfix = null)
@@ -193,7 +193,11 @@ namespace StageTourCustomSongs
 
         // ------------------------------------------------------------------ gameplay safety
 
-        private static void GameplayStart_Postfix(GameplayManager __instance)
+        // The band may not exist yet when gameplay starts, so only complain once the players are in.
+        private static void GameplayStart_Postfix(GameplayManager __instance) => MarkGameplay(__instance, false);
+        private static void SpawnPlayers_Postfix(GameplayManager __instance) => MarkGameplay(__instance, true);
+
+        private static void MarkGameplay(GameplayManager __instance, bool playersReady)
         {
             try
             {
@@ -207,9 +211,15 @@ namespace StageTourCustomSongs
                 {
                     var band = __instance._band;
                     if (band != null) band._SaveAllowance_k__BackingField = StatSaveAllowance.CompletelyDisabled;
+                    else if (playersReady) throw new InvalidOperationException("the band was not found");
                 }
             }
-            catch (Exception e) { Plugin.Verbose("Gameplay hook: " + e.Message); }
+            catch (Exception e)
+            {
+                if (playersReady && Plugin.DisableStatSaving.Value && (CustomSongActive || LastChartWasCustom))
+                    Plugin.L.LogWarning("Could not turn off stat saving for this custom song, so it may be saved to your profile: " + e.Message);
+                else Plugin.Verbose("Gameplay hook: " + e.Message);
+            }
         }
     }
 }
