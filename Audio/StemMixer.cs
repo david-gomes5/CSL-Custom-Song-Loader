@@ -57,9 +57,7 @@ namespace StageTourCustomSongs.Audio
             }
             if (mix == null) throw new InvalidDataException("nothing decoded");
 
-            float peak = 0;
-            for (int i = 0; i < mix.Length; i++) peak = Math.Max(peak, Math.Abs(mix[i]));
-            float gain = peak > 1f ? 1f / peak : 1f;
+            PeakLimiter.Apply(mix, rate);
 
             var tmp = target + ".tmp";
             using (var fs = new FileStream(tmp, FileMode.Create, FileAccess.Write))
@@ -76,7 +74,7 @@ namespace StageTourCustomSongs.Audio
                 int bi = 0;
                 for (int i = 0; i < mix.Length; i++)
                 {
-                    short v = (short)Math.Clamp((int)(mix[i] * gain * 32767f), short.MinValue, short.MaxValue);
+                    short v = (short)Math.Clamp((int)(mix[i] * 32767f), short.MinValue, short.MaxValue);
                     buf[bi++] = (byte)v; buf[bi++] = (byte)(v >> 8);
                     if (bi == buf.Length) { w.Write(buf, 0, bi); bi = 0; }
                 }
