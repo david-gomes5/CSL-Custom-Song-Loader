@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.RegularExpressions;
 using StageTourCustomSongs.Charts;
 
 namespace StageTourCustomSongs.Library
@@ -68,12 +69,21 @@ namespace StageTourCustomSongs.Library
             var rel = Path.GetRelativePath(libraryRoot, dir).Replace('\\', '/').ToLowerInvariant();
             s.Id = "custom_" + Convert.ToHexString(SHA1.HashData(Encoding.UTF8.GetBytes(rel))).Substring(0, 16).ToLowerInvariant();
 
-            foreach (var f in Directory.EnumerateFiles(dir))
+            var files = Directory.GetFiles(dir);
+            var names = files.Select(f => Path.GetFileName(f)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            foreach (var f in files)
             {
                 var ext = Path.GetExtension(f).ToLowerInvariant();
                 var name = Path.GetFileNameWithoutExtension(f).ToLowerInvariant();
                 if (AudioExt.Contains(ext))
                 {
+                    // "drums_3 (1).ogg" is a second download of drums_3.ogg, not another part to mix in.
+                    var original = Regex.Replace(name, @" \(\d+\)$", "");
+                    if (original != name && names.Contains(original + ext))
+                    {
+                        Plugin.Verbose($"[{s.Title}] ignoring {Path.GetFileName(f)}, a copy of {original}{ext}");
+                        continue;
+                    }
                     var stem = StemFromName(name);
                     if (stem == null) continue;
                     if (ext == ".opus")
