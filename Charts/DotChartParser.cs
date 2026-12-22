@@ -218,6 +218,7 @@ namespace StageTourCustomSongs.Charts
                     }
                 }
 
+                var greens = raws.Where(r => r.lane == 5).Select(r => r.tick).ToHashSet();
                 foreach (var (tick, rawLane, dbl) in raws)
                 {
                     int lane; bool cym;
@@ -229,7 +230,8 @@ namespace StageTourCustomSongs.Charts
                             case 1: lane = 1; cym = false; break;
                             case 2: lane = 2; cym = true; break;
                             case 3: lane = 3; cym = false; break;
-                            case 4: lane = 4; cym = true; break;  // orange -> green cymbal
+                            // orange -> green cymbal, or blue cymbal when green is hit too (as in YARG)
+                            case 4: lane = greens.Contains(tick) ? 3 : 4; cym = true; break;
                             default: lane = 4; cym = false; break; // green -> green tom
                         }
                     }

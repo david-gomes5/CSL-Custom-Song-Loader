@@ -296,6 +296,7 @@ namespace StageTourCustomSongs.Charts
             for (int diff = 0; diff < 4; diff++)
             {
                 int b = DiffBase[diff];
+                var greens = fiveLane ? t.Notes.Where(n => n.Note == b + 5).Select(n => n.Start).ToHashSet() : null;
                 foreach (var n in t.Notes)
                 {
                     bool dbl = diff == 3 && n.Note == 95;
@@ -314,7 +315,8 @@ namespace StageTourCustomSongs.Charts
                             case 1: lane = 1; cym = false; break;
                             case 2: lane = 2; cym = true; break;
                             case 3: lane = 3; cym = false; break;
-                            case 4: lane = 4; cym = true; break;
+                            // Orange and green together would share a lane, so orange moves to blue (as in YARG).
+                            case 4: lane = greens.Contains(n.Start) ? 3 : 4; cym = true; break;
                             default: lane = 4; cym = false; break;
                         }
                     }
