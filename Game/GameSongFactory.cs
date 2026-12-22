@@ -129,15 +129,7 @@ namespace StageTourCustomSongs.Game
         private static string[] PickGenre(string wanted)
         {
             if (OfficialGenres.Count == 0) return new[] { wanted };
-            string w = (wanted ?? "").Trim();
-            bool Eq(string a) => string.Equals(a?.Trim(), w, StringComparison.OrdinalIgnoreCase);
-            // Prefer a song whose most specific (last) genre matches, then any position.
-            var match = OfficialGenres.FirstOrDefault(g => Eq(g[^1]))
-                        ?? OfficialGenres.FirstOrDefault(g => g.Any(Eq))
-                        ?? OfficialGenres.FirstOrDefault(g => g.Any(x => x.Contains(w, StringComparison.OrdinalIgnoreCase) && w.Length >= 3));
-            if (match != null) return match;
-            // Fall back to the most common combination.
-            return OfficialGenres.GroupBy(g => string.Join("\u0001", g)).OrderByDescending(x => x.Count()).First().First();
+            return GenreMatcher.Pick(wanted, OfficialGenres);
         }
 
         public static string GenreSummary() =>
