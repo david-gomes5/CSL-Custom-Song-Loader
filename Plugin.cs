@@ -27,6 +27,7 @@ namespace StageTourCustomSongs
         internal static ConfigEntry<bool> GenerateCameraCuts;
         internal static ConfigEntry<bool> GenerateLighting;
         internal static ConfigEntry<bool> ComputeRatings;
+        internal static ConfigEntry<float> MixCacheLimitGB;
         internal static ConfigEntry<bool> VerboseLogging;
         internal static ConfigEntry<bool> DumpOfficialChart;
 
@@ -60,6 +61,9 @@ namespace StageTourCustomSongs
                 "Change the venue lighting and the performers' moods to follow the song's sections.");
             ComputeRatings = Config.Bind("Charts", "ComputeDifficultyRatings", true,
                 "Build every chart once at startup to compute the game's difficulty ratings. Turn off to speed up startup with huge libraries.");
+            MixCacheLimitGB = Config.Bind("Audio", "MixCacheLimitGB", 5f,
+                "Largest size in GB of the cache for stems mixed from several files, such as drums_1 to drums_4. " +
+                "The least recently used mixes are deleted first and rebuilt when needed. 0 means no limit.");
             VerboseLogging = Config.Bind("Debug", "VerboseLogging", false, "Log extra detail while scanning and loading songs.");
             DumpOfficialChart = Config.Bind("Debug", "DumpOfficialChart", false,
                 "Log the first notes of the next OFFICIAL song you play. Used to verify the chart format; leave off normally.");
@@ -73,6 +77,8 @@ namespace StageTourCustomSongs
                 Directory.CreateDirectory(CacheFolder);
             }
             catch (Exception e) { L.LogError($"Could not create folders: {e.Message}"); }
+
+            Audio.StemMixer.TrimCache();
 
             AllSongFolders.Add(ResolvedSongsFolder);
             foreach (var raw in (ExtraSongFolders.Value ?? "").Split(new[] { ';', '|', '\n' }, StringSplitOptions.RemoveEmptyEntries))

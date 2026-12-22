@@ -2,6 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
 using StageTourCustomSongs.Library;
 
 namespace StageTourCustomSongs.Audio
@@ -15,28 +18,66 @@ namespace StageTourCustomSongs.Audio
         private const uint MODE_LOOP_OFF = 0x1, MODE_2D = 0x8, MODE_CREATESAMPLE = 0x100, MODE_ACCURATETIME = 0x4000;
         private const uint TIMEUNIT_PCMBYTES = 0x4;
         private const int FMT_PCM8 = 1, FMT_PCM16 = 2, FMT_PCM24 = 3, FMT_PCM32 = 4, FMT_PCMFLOAT = 5;
+        private const int MixVersion = 2; // raise this when mixes should be rebuilt
         private static readonly object Lock = new();
+        private static readonly Regex AnyMix = new(@"^custom_[0-9a-f]{16}_[a-z]+(_[0-9a-f]{8})?\.wav(\.tmp)?$");
+        private static readonly Regex CurrentMix = new(@"^custom_[0-9a-f]{16}_[a-z]+_[0-9a-f]{8}\.wav$");
 
         public static string GetOrCreateMix(CustomSong song, Stem stem, List<string> files)
         {
-            var target = Path.Combine(Plugin.CacheFolder, $"{song.Id}_{stem}.wav".ToLowerInvariant());
-            var newest = files.Max(f => File.GetLastWriteTimeUtc(f));
+            // The name changes with the source files or the mixing method, so an outdated mix is never reused.
+            var source = MixVersion + "|" + string.Join("|", files.Select(f => $"{Path.GetFileName(f)}:{new FileInfo(f).Length}:{File.GetLastWriteTimeUtc(f).Ticks}"));
+            var hash = Convert.ToHexString(SHA1.HashData(Encoding.UTF8.GetBytes(source))).Substring(0, 8);
+            var target = Path.Combine(Plugin.CacheFolder, $"{song.Id}_{stem}_{hash}.wav".ToLowerInvariant());
             lock (Lock)
             {
-                if (File.Exists(target) && File.GetLastWriteTimeUtc(target) >= newest) return target;
+                if (File.Exists(target))
+                {
+                    try { File.SetLastWriteTimeUtc(target, DateTime.UtcNow); } catch { } // marks it as recently used
+                    return target;
+                }
                 try
                 {
                     Plugin.L.LogInfo($"[{song.Title}] mixing {files.Count} {stem} files into one track (first play only)...");
                     Mix(files, target);
+                    TrimCache(target);
                     return target;
                 }
                 catch (Exception e)
                 {
                     Plugin.L.LogWarning($"[{song.Title}] could not mix {stem} files ({e.Message}); using {Path.GetFileName(files[0])} only");
-                    try { if (File.Exists(target)) File.Delete(target); } catch { }
+                    foreach (var f in new[] { target, target + ".tmp" })
+                        try { if (File.Exists(f)) File.Delete(f); } catch { }
                     return files[0];
                 }
             }
+        }
+
+        /// <summary>
+        /// Deletes this mod's outdated or unfinished mixes, then the least recently used ones over the size limit.
+        /// Mixes are rebuilt when needed, and files that are playing can't be deleted.
+        /// </summary>
+        public static void TrimCache(string keep = null)
+        {
+            try
+            {
+                lock (Lock)
+                {
+                    long limit = (long)(Math.Max(0, Plugin.MixCacheLimitGB.Value) * (1L << 30)), total = 0, freed = 0;
+                    int deleted = 0;
+                    foreach (var f in new DirectoryInfo(Plugin.CacheFolder).GetFiles("custom_*").OrderByDescending(f => f.LastWriteTimeUtc))
+                    {
+                        if (!AnyMix.IsMatch(f.Name)) continue; // not ours
+                        bool current = CurrentMix.IsMatch(f.Name);
+                        if (current) total += f.Length;
+                        if (current && (limit == 0 || total <= limit || f.FullName == keep)) continue;
+                        try { long size = f.Length; f.Delete(); freed += size; deleted++; if (current) total -= size; }
+                        catch { } // in use; try again next time
+                    }
+                    if (deleted > 0) Plugin.L.LogInfo($"Removed {deleted} old mixed file(s) from the cache ({freed >> 20} MB)");
+                }
+            }
+            catch (Exception e) { Plugin.L.LogWarning("Could not tidy the mix cache: " + e.Message); }
         }
 
         private static void Mix(List<string> files, string target)
