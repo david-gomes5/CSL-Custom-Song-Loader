@@ -255,7 +255,7 @@ namespace StageTourCustomSongs.Game
             Chart chart = null;
             try
             {
-                chart = GameChartBuilder.Build(p);
+                chart = GameChartBuilder.Build(p, venue: false);
                 var ratings = new List<float>();
 
                 if (p.Guitar != null) { di.LeadGuitar = GuitarRadar(chart.FiveFretGuitar, ratings); }

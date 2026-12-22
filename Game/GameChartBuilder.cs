@@ -20,7 +20,8 @@ namespace StageTourCustomSongs.Game
     internal static unsafe class GameChartBuilder
     {
         /// <param name="bassStem">The stem to mute when a bass player misses.</param>
-        public static Chart Build(ProcessedChart p, SongStem bassStem = SongStem.Bass)
+        /// <param name="venue">False leaves out cameras and lighting, which difficulty ratings don't need.</param>
+        public static Chart Build(ProcessedChart p, SongStem bassStem = SongStem.Bass, bool venue = true)
         {
             var chart = new Chart(p.Resolution);
 
@@ -29,8 +30,8 @@ namespace StageTourCustomSongs.Game
             WriteSections(chart, p);
 
             if (chart.Venue == null) chart._Venue_k__BackingField = new VenueTrack();
-            if (Plugin.GenerateCameraCuts.Value) WriteCameraCuts(chart.Venue, p);
-            if (Plugin.GenerateLighting.Value) WriteLighting(chart.Venue, p);
+            if (venue && Plugin.GenerateCameraCuts.Value) WriteCameraCuts(chart.Venue, p);
+            if (venue && Plugin.GenerateLighting.Value) WriteLighting(chart.Venue, p);
             if (chart.LeadVocals == null) chart._LeadVocals_k__BackingField = VocalsTrack.CreateLead();
 
             var guitar = chart.FiveFretGuitar ?? (chart._FiveFretGuitar_k__BackingField = new FiveFretTrack());
