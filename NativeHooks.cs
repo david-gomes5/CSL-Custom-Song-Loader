@@ -21,7 +21,57 @@ namespace StageTourCustomSongs
         private static MoveNextFn _original;
         private static INativeDetour _detour;
 
+        // GameplayAnalyticsReporter.TrySubmit(controllers, gameplayParameters, resultStats). Every argument is a
+        // reference, or a struct passed by hidden pointer, so all of them are pointer-sized here.
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        private delegate void TrySubmitFn(IntPtr self, IntPtr controllers, IntPtr parameters, IntPtr stats, IntPtr methodInfo);
+
+        private static TrySubmitFn _analyticsHook;
+        private static TrySubmitFn _analyticsOriginal;
+        private static INativeDetour _analyticsDetour;
+
+        private static bool IsCustomSong => Patches.CustomSongActive || Patches.LastChartWasCustom;
+
         public static void Apply()
+        {
+            ApplyPerformanceHook();
+            ApplyAnalyticsHook();
+        }
+
+        /// <summary>
+        /// The post-song analytics report is separate from the performance upload. TrySubmit builds and sends it
+        /// without returning anything, so skipping the call means no report is created.
+        /// </summary>
+        private static void ApplyAnalyticsHook()
+        {
+            try
+            {
+                var method = typeof(GameplayAnalyticsReporter).GetMethod("TrySubmit");
+                if (method == null) throw new MissingMethodException("GameplayAnalyticsReporter.TrySubmit not found");
+                var field = Il2CppInteropUtils.GetIl2CppMethodInfoPointerFieldForGeneratedMethod(method);
+                var fn = *(IntPtr*)(IntPtr)field.GetValue(null);
+                if (fn == IntPtr.Zero) throw new InvalidOperationException("method pointer is null");
+                _analyticsHook = AnalyticsHook;
+                _analyticsDetour = INativeDetour.CreateAndApply(fn, _analyticsHook, out _analyticsOriginal);
+                Plugin.L.LogInfo("Analytics block for custom songs installed");
+            }
+            catch (Exception e)
+            {
+                Plugin.L.LogError("Could not install the analytics block for custom songs: " + e.Message);
+            }
+        }
+
+        private static void AnalyticsHook(IntPtr self, IntPtr controllers, IntPtr parameters, IntPtr stats, IntPtr methodInfo)
+        {
+            if (Plugin.BlockAnalytics.Value && IsCustomSong)
+            {
+                Plugin.L.LogInfo("Custom song: skipping gameplay analytics.");
+                return;
+            }
+            _analyticsOriginal(self, controllers, parameters, stats, methodInfo);
+        }
+
+        private static void ApplyPerformanceHook()
         {
             try
             {
@@ -43,7 +93,7 @@ namespace StageTourCustomSongs
 
         private static void Hook(IntPtr self, IntPtr methodInfo)
         {
-            if (Plugin.BlockOnlineUpload.Value && (Patches.CustomSongActive || Patches.LastChartWasCustom))
+            if (Plugin.BlockOnlineUpload.Value && IsCustomSong)
             {
                 Plugin.L.LogInfo("Custom song: skipping online performance upload.");
                 return;

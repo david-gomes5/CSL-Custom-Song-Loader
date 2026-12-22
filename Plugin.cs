@@ -21,6 +21,7 @@ namespace StageTourCustomSongs
 
         internal static ConfigEntry<string> SongsFolder;
         internal static ConfigEntry<bool> BlockOnlineUpload;
+        internal static ConfigEntry<bool> BlockAnalytics;
         internal static ConfigEntry<bool> DisableStatSaving;
         internal static ConfigEntry<bool> GeneratePadCharts;
         internal static ConfigEntry<bool> ComputeRatings;
@@ -45,6 +46,8 @@ namespace StageTourCustomSongs
                 "C:\\Games\\Clone Hero\\Songs;D:\\Songs). Sub-folders are scanned too. Leave empty to only use SongsFolder.");
             BlockOnlineUpload = Config.Bind("Safety", "BlockOnlineUpload", true,
                 "Do not start the online performance/score upload when playing a custom song. Strongly recommended.");
+            BlockAnalytics = Config.Bind("Safety", "BlockAnalytics", true,
+                "Do not send the game's gameplay analytics report after playing a custom song. Official songs are not affected.");
             DisableStatSaving = Config.Bind("Safety", "DisableStatSaving", true,
                 "Mark the band as 'stat saving disabled' while playing a custom song, so it is not recorded in your profile stats.");
             GeneratePadCharts = Config.Bind("Charts", "GeneratePadCharts", true,
