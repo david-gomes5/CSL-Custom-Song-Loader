@@ -107,6 +107,9 @@ namespace StageTourCustomSongs.Charts
             long sustainCutoff = ini.Has("sustain_cutoff_threshold")
                 ? ini.Long("sustain_cutoff_threshold", 0)
                 : raw.IsMidi ? res / 3 : 0;
+            // A MIDI note can't have no length, so editors write ordinary notes a tick or a few long. Without this they
+            // would all be held notes in songs that set the cutoff to 0.
+            if (raw.IsMidi) sustainCutoff = Math.Max(sustainCutoff, Math.Max(1, res / 48));
 
             p.Guitar = FiveFret(raw.Guitar, tm, hopoThreshold, sustainCutoff, raw.IsMidi);
             if (raw.Bass != null && !raw.Bass.IsEmpty) { p.Rhythm = FiveFret(raw.Bass, tm, hopoThreshold, sustainCutoff, raw.IsMidi); p.RhythmIsBass = true; }
