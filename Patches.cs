@@ -84,7 +84,7 @@ namespace StageTourCustomSongs
             try
             {
                 var processed = ChartProcessor.LoadFromFolder(song.Folder, song.Ini, Plugin.GeneratePadCharts.Value);
-                __result = GameChartBuilder.Build(processed);
+                __result = GameChartBuilder.Build(processed, (RebirthCommon.Info.SongStem)(int)song.BassStem);
                 Plugin.Verbose($"[{song.Title}] chart built");
             }
             catch (Exception e)

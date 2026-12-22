@@ -32,6 +32,9 @@ namespace StageTourCustomSongs.Library
 
         public bool HasGuitar, HasRhythm, RhythmIsBass, HasDrums, ProDrums, HasPads;
 
+        /// <summary>The stem holding the bass. Guitar Hero songs often keep it in rhythm.ogg and have no bass.ogg.</summary>
+        public Stem BassStem => !Audio.ContainsKey(Stem.Bass) && Audio.ContainsKey(Stem.Rhythm) ? Stem.Rhythm : Stem.Bass;
+
         private static readonly string[] AudioExt = { ".ogg", ".mp3", ".wav", ".flac", ".opus" };
 
         public static bool IsSongFolder(string dir) =>

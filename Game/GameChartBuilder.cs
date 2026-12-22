@@ -19,7 +19,8 @@ namespace StageTourCustomSongs.Game
     /// <summary>Turns a ProcessedChart into the game's RebirthCommon.Parsing.Chart object.</summary>
     internal static unsafe class GameChartBuilder
     {
-        public static Chart Build(ProcessedChart p)
+        /// <param name="bassStem">The stem to mute when a bass player misses.</param>
+        public static Chart Build(ProcessedChart p, SongStem bassStem = SongStem.Bass)
         {
             var chart = new Chart(p.Resolution);
 
@@ -39,7 +40,7 @@ namespace StageTourCustomSongs.Game
             var pad5 = chart.FiveLanePad ?? (chart._FiveLanePad_k__BackingField = GamePadTrack.CreateFiveLane());
 
             if (p.Guitar != null) WriteFiveFret(guitar, p.Guitar, SongStem.Guitar);
-            if (p.Rhythm != null) WriteFiveFret(rhythm, p.Rhythm, p.RhythmIsBass ? SongStem.Bass : SongStem.Rhythm);
+            if (p.Rhythm != null) WriteFiveFret(rhythm, p.Rhythm, p.RhythmIsBass ? bassStem : SongStem.Rhythm);
             if (p.Drums != null) WriteDrums(drums, p.Drums);
             if (p.FourPad != null) WritePads(pad4, p.FourPad);
             if (p.FivePad != null) WritePads(pad5, p.FivePad);
