@@ -27,6 +27,7 @@ namespace StageTourCustomSongs.Game
             WriteSections(chart, p);
 
             if (chart.Venue == null) chart._Venue_k__BackingField = new VenueTrack();
+            if (Plugin.GenerateCameraCuts.Value) WriteCameraCuts(chart.Venue, p);
             if (chart.LeadVocals == null) chart._LeadVocals_k__BackingField = VocalsTrack.CreateLead();
 
             var guitar = chart.FiveFretGuitar ?? (chart._FiveFretGuitar_k__BackingField = new FiveFretTrack());
@@ -124,6 +125,52 @@ namespace StageTourCustomSongs.Game
             catch (Exception e)
             {
                 Plugin.L.LogWarning("Could not add practice sections: " + e.Message);
+            }
+        }
+
+        // ------------------------------------------------------------------ camera cuts
+
+        /// <summary>
+        /// VenueCameraManager.ChartUpdate treats a cut without any camera names as "pick a random camera", using the
+        /// current performer priority and the time to the next cut. So each entry is a time and a null string array.
+        /// </summary>
+        private static void WriteCameraCuts(VenueTrack venue, ProcessedChart p)
+        {
+            try
+            {
+                var cuts = CameraCutGenerator.Generate(p);
+                IntPtr list = IL2CPP.Il2CppObjectBaseToPtrNotNull(venue.CameraCuts);
+                IntPtr listClass = IL2CPP.il2cpp_object_get_class(list);
+
+                // Take the element type from the list itself; the interop has no reliable class for (Microseconds, string[]).
+                IntPtr bufferField = IL2CPP.GetIl2CppField(listClass, "_buffer");
+                IntPtr arrayClass = IL2CPP.il2cpp_class_from_type(IL2CPP.il2cpp_field_get_type(bufferField));
+                IntPtr elemClass = IL2CPP.il2cpp_class_get_element_class(arrayClass);
+                int size = Il2CppUtil.ValueSize(elemClass);
+                int timeOffset = Il2CppUtil.FieldOffset(elemClass, "Item1");
+                if (!IL2CPP.il2cpp_class_is_valuetype(elemClass) || size != 16 || timeOffset != 0 || Il2CppUtil.FieldOffset(elemClass, "Item2") != 8)
+                    throw new NotSupportedException("the game's camera cut layout has changed");
+
+                // The game reads the focus lists on every cut, so fill them before the cuts themselves.
+                var focus = new List<(Microseconds, PerformerKindFlag)>();
+                for (int i = 0; i < cuts.Count; i++)
+                    if (i == 0 || cuts[i].focus != cuts[i - 1].focus)
+                        focus.Add((Il2CppUtil.Us(cuts[i].us), (PerformerKindFlag)cuts[i].focus));
+                Il2CppUtil.AppendPairs(venue.PerformerPriorities, focus);
+                Il2CppUtil.AppendPairs(venue.PerformerAvoidances, new List<(Microseconds, PerformerKindFlag)> { (Il2CppUtil.Us(0), PerformerKindFlag.None) });
+
+                IntPtr array = IL2CPP.il2cpp_array_new(elemClass, (ulong)cuts.Count); // zeroed, so every name array is null
+                byte* data = (byte*)array + IntPtr.Size * 4;
+                for (int i = 0; i < cuts.Count; i++) *(long*)(data + i * size + timeOffset) = cuts[i].us;
+
+                IL2CPP.il2cpp_gc_wbarrier_set_field(list, list + (int)IL2CPP.il2cpp_field_get_offset(bufferField), array);
+                *(int*)(list + (int)IL2CPP.il2cpp_field_get_offset(IL2CPP.GetIl2CppField(listClass, "<Count>k__BackingField"))) = cuts.Count;
+
+                Plugin.Verbose($"{venue.CameraCuts.Count} camera cuts, {venue.PerformerPriorities.Count} focus changes");
+            }
+            catch (Exception e)
+            {
+                Plugin.L.LogWarning("Could not add camera cuts: " + e.Message);
             }
         }
 
