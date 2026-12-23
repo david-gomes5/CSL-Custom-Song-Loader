@@ -47,7 +47,9 @@ namespace StageTourCustomSongs.Charts
         private const long SpokenUs = 600_000;         // longest guess for a spoken word without a note
         private const long MinSpokenUs = 60_000;
         private const long PhraseGapUs = 600_000;      // splits phrases in charts without phrase markers
-        private const long MinWindowUs = 380_000, MaxWindowUs = 3_000_000;
+        private const long MinWindowUs = 380_000, MaxWindowUs = 6_000_000;
+        private const int PowerEvery = 4;              // phrases, as in official songs
+        private const long MinPowerSpacingUs = 10_000_000;
 
         private sealed class Item
         {
@@ -71,6 +73,7 @@ namespace StageTourCustomSongs.Charts
             AssignPhrases(items, markers, tm);
             BuildNotes(v, items);
             BuildPhrases(v, items, raw, tm);
+            if (!v.Phrases.Any(p => p.Power)) AddPower(v);
             BuildPowerWindows(v);
             v.Key = EstimateKey(v.Notes);
             Rate(v);
@@ -293,8 +296,25 @@ namespace StageTourCustomSongs.Charts
         }
 
         /// <summary>
+        /// Many Guitar Hero charts have no stage power for the singer. Official songs give it for about every fourth
+        /// phrase, 12 seconds or more apart, so this does the same. The last phrase is left out: it would come too late to use.
+        /// </summary>
+        private static void AddPower(PVocals v)
+        {
+            long last = long.MinValue / 2;
+            for (int i = PowerEvery - 1, since = PowerEvery; i + 1 < v.Phrases.Count; i++, since++)
+            {
+                if (since < PowerEvery || v.Phrases[i].StartUs - last < MinPowerSpacingUs) continue;
+                v.Phrases[i].Power = true;
+                last = v.Phrases[i].StartUs;
+                since = 0;
+            }
+        }
+
+        /// <summary>
         /// Stage power is activated by singing in a gap between phrases. It takes two power phrases to fill half the
-        /// meter, so gaps before that are left out. The game trims these windows and drops the ones that are too short.
+        /// meter, so gaps before that are left out. A window fills the whole gap, or
+        /// the last seconds of a very long one. The game trims these windows and drops the ones that are too short.
         /// </summary>
         private static void BuildPowerWindows(PVocals v)
         {
