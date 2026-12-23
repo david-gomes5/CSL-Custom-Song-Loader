@@ -23,6 +23,7 @@ namespace StageTourCustomSongs
         internal static ConfigEntry<bool> BlockOnlineUpload;
         internal static ConfigEntry<bool> BlockAnalytics;
         internal static ConfigEntry<bool> DisableStatSaving;
+        internal static ConfigEntry<bool> HideInOnlineRooms;
         internal static ConfigEntry<bool> GeneratePadCharts;
         internal static ConfigEntry<bool> GenerateCameraCuts;
         internal static ConfigEntry<bool> GenerateLighting;
@@ -53,6 +54,9 @@ namespace StageTourCustomSongs
                 "Do not send the game's gameplay analytics report after playing a custom song. Official songs are not affected.");
             DisableStatSaving = Config.Bind("Safety", "DisableStatSaving", true,
                 "Mark the band as 'stat saving disabled' while playing a custom song, so it is not recorded in your profile stats.");
+            HideInOnlineRooms = Config.Bind("Safety", "HideInOnlineRooms", true,
+                "Hide custom songs while you are in an online room, because the other players don't have them. They come back when you leave. " +
+                "Solo and local multiplayer are not affected.");
             GeneratePadCharts = Config.Bind("Charts", "GeneratePadCharts", true,
                 "Generate 4-lane and 5-lane pad charts from the guitar part (or bass if there is no guitar).");
             GenerateCameraCuts = Config.Bind("Charts", "GenerateCameraCuts", true,
@@ -98,6 +102,7 @@ namespace StageTourCustomSongs
                 var harmony = new Harmony(Guid);
                 Patches.Apply(harmony);
                 NativeHooks.Apply();
+                OnlineRooms.Apply(harmony);
             }
             catch (Exception e)
             {

@@ -79,6 +79,7 @@ namespace StageTourCustomSongs
             try { id = __instance.song?.Id; } catch { }
             LastChartWasCustom = SongLibrary.IsCustom(id);
             if (!LastChartWasCustom) return true;
+            if (OnlineRooms.BlockChart(__instance.song)) { __result = null; return false; }
 
             var song = SongLibrary.Get(id);
             try
