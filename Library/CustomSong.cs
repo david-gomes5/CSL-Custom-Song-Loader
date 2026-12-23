@@ -31,7 +31,7 @@ namespace StageTourCustomSongs.Library
         /// <summary>Stem -> one or more audio files (several files get mixed down on first play).</summary>
         public readonly Dictionary<Stem, List<string>> Audio = new();
 
-        public bool HasGuitar, HasRhythm, RhythmIsBass, HasDrums, ProDrums, HasPads;
+        public bool HasGuitar, HasRhythm, RhythmIsBass, HasDrums, ProDrums, HasPads, HasVocals;
 
         /// <summary>The stem holding the bass. Guitar Hero songs often keep it in rhythm.ogg and have no bass.ogg.</summary>
         public Stem BassStem => !Audio.ContainsKey(Stem.Bass) && Audio.ContainsKey(Stem.Rhythm) ? Stem.Rhythm : Stem.Bass;
@@ -134,6 +134,7 @@ namespace StageTourCustomSongs.Library
             HasDrums = chart.Drums != null;
             ProDrums = chart.Drums != null && !chart.Drums.Legacy;
             HasPads = chart.FourPad != null;
+            HasVocals = chart.Vocals != null;
             Bpm = chart.FirstBpm;
             long iniLen = Ini.Long("song_length", 0);
             LengthMs = iniLen > 0 ? iniLen : Math.Max(1000, chart.EndUs / 1000);

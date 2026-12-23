@@ -55,13 +55,18 @@ namespace StageTourCustomSongs.Charts
         public readonly List<(long tick, int num, int denExp)> TimeSigs = new();
         public readonly List<(long us, RawBeat type)> Beats = new();
         public readonly List<(long us, string name)> Sections = new();
+        /// <summary>NoteEndUs is the last instrument note. Vocals can end later, see LastNoteUs.</summary>
         public long EndUs, NoteEndUs;
+        public long LastNoteUs => Math.Max(NoteEndUs, Vocals?.EndUs ?? 0);
         public string Genre = "";
 
         public PFiveFret Guitar;   // -> FiveFretGuitar
         public PFiveFret Rhythm;   // -> FiveFretRhythm (from PART BASS, or PART RHYTHM)
         public bool RhythmIsBass;
         public PDrums Drums;
+        public PVocals Vocals;
+        /// <summary>Why the vocal part was left out, if it had to be.</summary>
+        public string VocalsProblem;
         public PFiveFret FourPad;
         public PFiveFret FivePad;
 
@@ -115,6 +120,8 @@ namespace StageTourCustomSongs.Charts
             if (raw.Bass != null && !raw.Bass.IsEmpty) { p.Rhythm = FiveFret(raw.Bass, tm, hopoThreshold, sustainCutoff, raw.IsMidi); p.RhythmIsBass = true; }
             else p.Rhythm = FiveFret(raw.Rhythm, tm, hopoThreshold, sustainCutoff, raw.IsMidi);
             p.Drums = Drums(raw.Drums, tm);
+            try { p.Vocals = VocalProcessor.Process(raw.Vocals, tm); }
+            catch (Exception ex) { p.VocalsProblem = ex.Message; }
 
             if (generatePads)
             {
@@ -143,6 +150,7 @@ namespace StageTourCustomSongs.Charts
             Track(p.Guitar); Track(p.Rhythm); Track(p.FourPad); Track(p.FivePad);
             if (p.Drums != null) foreach (var d in p.Drums.Diffs) foreach (var n in d) noteEnd = Math.Max(noteEnd, n.Us);
             p.NoteEndUs = noteEnd;
+            noteEnd = p.LastNoteUs;
             long endUs = raw.EndTick is long e ? tm.ToUs(e) : noteEnd + 1_500_000;
             p.EndUs = Math.Max(endUs, noteEnd);
 

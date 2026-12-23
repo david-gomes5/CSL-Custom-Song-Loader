@@ -63,6 +63,7 @@ namespace StageTourCustomSongs.Library
                     var song = CustomSong.FromFolder(dir, root);
                     var chart = ChartProcessor.LoadFromFolder(dir, song.Ini, Plugin.GeneratePadCharts.Value);
                     song.ApplyChart(chart);
+                    if (chart.VocalsProblem != null) Plugin.L.LogWarning($"[{song.Title}] vocals left out: {chart.VocalsProblem}");
                     if (song.Audio.Count == 0)
                     {
                         Plugin.L.LogWarning($"Skipping '{dir}': no audio files (song.ogg, guitar.ogg, ...) found.");
@@ -99,7 +100,7 @@ namespace StageTourCustomSongs.Library
                     try { SongContainer.TryAddGenres(entry.Song, genres); } catch (Exception ge) { Plugin.Verbose("TryAddGenres: " + ge.Message); }
                     added++;
                     Plugin.Verbose($"Added '{song.Artist} - {song.Title}' ({song.Id}) instruments: " +
-                                   $"{(song.HasGuitar ? "guitar " : "")}{(song.HasRhythm ? (song.RhythmIsBass ? "bass " : "rhythm ") : "")}{(song.HasDrums ? (song.ProDrums ? "pro-drums " : "drums ") : "")}{(song.HasPads ? "pads" : "")}");
+                                   $"{(song.HasGuitar ? "guitar " : "")}{(song.HasRhythm ? (song.RhythmIsBass ? "bass " : "rhythm ") : "")}{(song.HasDrums ? (song.ProDrums ? "pro-drums " : "drums ") : "")}{(song.HasPads ? "pads " : "")}{(song.HasVocals ? "vocals" : "")}");
                 }
                 catch (Exception e)
                 {

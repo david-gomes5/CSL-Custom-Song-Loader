@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.InteropServices;
 using Il2CppInterop.Runtime;
 using Il2CppInterop.Runtime.InteropTypes;
 using Il2CppInterop.Runtime.InteropTypes.Arrays;
@@ -10,6 +11,7 @@ using RebirthCommon.Parsing;
 using RebirthCommon.Parsing.Drums;
 using RebirthCommon.Parsing.GamePad;
 using RebirthCommon.Parsing.Guitar;
+using RebirthCommon.Parsing.Tracks.Vocals;
 using RebirthCommon.Parsing.Vocals;
 using StageTourCustomSongs.Charts;
 using ValueTupleMM = Il2CppSystem.ValueTuple<RebirthCommon.Parsing.Microseconds, RebirthCommon.Parsing.Microseconds>;
@@ -46,8 +48,10 @@ namespace StageTourCustomSongs.Game
             if (p.FourPad != null) WritePads(pad4, p.FourPad);
             if (p.FivePad != null) WritePads(pad5, p.FivePad);
 
+            if (p.Vocals != null) WriteVocals(chart, p.Vocals);
+
             chart._endTime = Il2CppUtil.Us(p.EndUs);
-            chart._noteEndTime = Il2CppUtil.Us(p.NoteEndUs);
+            chart._noteEndTime = Il2CppUtil.Us(p.LastNoteUs);
             return chart;
         }
 
@@ -106,30 +110,101 @@ namespace StageTourCustomSongs.Game
             try
             {
                 var list = chart.Sections ?? (chart._Sections_k__BackingField = new ManagedList<Il2CppSystem.ValueTuple<Microseconds, NonNullString>>());
-                IntPtr tupleClass = Il2CppUtil.ClassOf<Il2CppSystem.ValueTuple<Microseconds, NonNullString>>();
-                IntPtr nnsClass = Il2CppUtil.ClassOf<NonNullString>();
-                int o1 = Il2CppUtil.FieldOffset(tupleClass, "Item1");
-                int o2 = Il2CppUtil.FieldOffset(tupleClass, "Item2");
-                int strOff = Il2CppUtil.FieldOffset(nnsClass, "_value");
-
-                var boxes = new List<Il2CppInterop.Runtime.InteropTypes.Il2CppObjectBase>();
-                foreach (var (us, name) in p.Sections)
-                {
-                    IntPtr box = IL2CPP.il2cpp_object_new(tupleClass);
-                    byte* data = (byte*)IL2CPP.il2cpp_object_unbox(box);
-                    *(long*)(data + o1) = us;
-                    IntPtr str = IL2CPP.ManagedStringToIl2Cpp(name);
-                    IL2CPP.il2cpp_gc_wbarrier_set_field(box, (IntPtr)(data + o2 + strOff), str);
-                    boxes.Add(new Il2CppSystem.ValueTuple<Microseconds, NonNullString>(box));
-                }
-                IntPtr arr = Il2CppUtil.ValueArray(tupleClass, boxes);
-                var wrapped = new Il2CppReferenceArray<Il2CppSystem.ValueTuple<Microseconds, NonNullString>>(arr);
-                list.AddRange(wrapped, 0, boxes.Count);
+                AppendTexts(list, p.Sections);
             }
             catch (Exception e)
             {
                 Plugin.L.LogWarning("Could not add practice sections: " + e.Message);
             }
+        }
+
+        private static void AppendTexts(ManagedList<Il2CppSystem.ValueTuple<Microseconds, NonNullString>> list, IReadOnlyList<(long us, string text)> items)
+        {
+            IntPtr tupleClass = Il2CppUtil.ClassOf<Il2CppSystem.ValueTuple<Microseconds, NonNullString>>();
+            IntPtr nnsClass = Il2CppUtil.ClassOf<NonNullString>();
+            int o1 = Il2CppUtil.FieldOffset(tupleClass, "Item1");
+            int o2 = Il2CppUtil.FieldOffset(tupleClass, "Item2");
+            int strOff = Il2CppUtil.FieldOffset(nnsClass, "_value");
+
+            var boxes = new List<Il2CppObjectBase>();
+            foreach (var (us, text) in items)
+            {
+                IntPtr box = IL2CPP.il2cpp_object_new(tupleClass);
+                byte* data = (byte*)IL2CPP.il2cpp_object_unbox(box);
+                *(long*)(data + o1) = us;
+                IntPtr str = IL2CPP.ManagedStringToIl2Cpp(text);
+                IL2CPP.il2cpp_gc_wbarrier_set_field(box, (IntPtr)(data + o2 + strOff), str);
+                boxes.Add(new Il2CppSystem.ValueTuple<Microseconds, NonNullString>(box));
+            }
+            IntPtr arr = Il2CppUtil.ValueArray(tupleClass, boxes);
+            var wrapped = new Il2CppReferenceArray<Il2CppSystem.ValueTuple<Microseconds, NonNullString>>(arr);
+            list.AddRange(wrapped, 0, boxes.Count);
+        }
+
+        // ------------------------------------------------------------------ vocals
+
+        /// <summary>
+        /// Writes the lead part. The game counts the part as playable once any of these lists has something in it,
+        /// so if one fails the whole track is replaced with an empty one.
+        /// </summary>
+        private static void WriteVocals(Chart chart, PVocals v)
+        {
+            try
+            {
+                var track = chart.LeadVocals;
+                var part = track[0];
+
+                // Two points per note. Bit 7 means the line carries on to the next point: always from a note's start to
+                // its end, and from its end only when it slides into the next note. The other bits are the pitch.
+                IntPtr point = Il2CppUtil.ClassOf<VocalSplinePoint>();
+                int time = Il2CppUtil.FieldOffset(point, "Time"), raw = Il2CppUtil.FieldOffset(point, "RawValue");
+                AppendStructs(part.NoteSpline, v.Notes.Count * 2, (e, i) =>
+                {
+                    var n = v.Notes[i / 2];
+                    bool on = i % 2 == 0 || n.SlidesToNext;
+                    *(long*)(e + time) = i % 2 == 0 ? n.StartUs : n.EndUs;
+                    e[raw] = (byte)(n.Pitch | (on ? 0x80 : 0));
+                });
+                AppendTexts(part.Lyrics, v.Notes.Select(n => (n.StartUs, n.Lyric)).ToList());
+
+                IntPtr phrase = Il2CppUtil.ClassOf<VocalPhrase>();
+                int start = Il2CppUtil.FieldOffset(phrase, "StartTime"), end = Il2CppUtil.FieldOffset(phrase, "EndTime"), type = Il2CppUtil.FieldOffset(phrase, "PhraseType");
+                AppendStructs(track.VocalPhrases_1, v.Phrases.Count, (e, i) =>
+                {
+                    *(long*)(e + start) = v.Phrases[i].StartUs;
+                    *(long*)(e + end) = v.Phrases[i].EndUs;
+                    e[type] = (byte)(v.Phrases[i].Power ? VocalPhraseType.PoweredVocal : VocalPhraseType.Vocal);
+                });
+                Il2CppUtil.AppendPairs(track.PowerPhrases, Ranges(v.Phrases.Where(x => x.Power).Select(x => (x.StartUs, x.EndUs)).ToList()));
+                Il2CppUtil.AppendPairs(track.PowerWindows, Ranges(v.PowerWindows));
+
+                // One key from the start. The game works out where it ends.
+                int key = Il2CppUtil.FieldOffset(Il2CppUtil.ClassOf<KeySignatureChange>(), "KeySignature");
+                AppendStructs(track.KeySignatureChanges, 1, (e, i) => e[key] = (byte)v.Key);
+
+                int phrases = track.VocalPhrases_1.Count, points = part.NoteSpline.Count, lyrics = part.Lyrics.Count;
+                if (phrases != v.Phrases.Count || points != v.Notes.Count * 2 || lyrics != v.Notes.Count)
+                    throw new InvalidOperationException($"wrote {phrases} phrases, {points} points and {lyrics} lyrics for {v.Phrases.Count} phrases and {v.Notes.Count} notes");
+            }
+            catch (Exception e)
+            {
+                Plugin.L.LogWarning("Could not add vocals: " + e.Message);
+                chart._LeadVocals_k__BackingField = VocalsTrack.CreateLead();
+            }
+        }
+
+        private delegate void WriteElement(byte* element, int index);
+
+        private static void AppendStructs<T>(NativeList<T> list, int count, WriteElement write) where T : new()
+        {
+            int size = Il2CppUtil.ValueSize(Il2CppUtil.ClassOf<T>());
+            byte* buffer = (byte*)NativeMemory.AllocZeroed((nuint)count, (nuint)size);
+            try
+            {
+                for (int i = 0; i < count; i++) write(buffer + i * size, i);
+                Il2CppUtil.AppendRaw(list, buffer, size, count);
+            }
+            finally { NativeMemory.Free(buffer); }
         }
 
         // ------------------------------------------------------------------ venue

@@ -70,7 +70,7 @@ Separate folders with `;`. Full paths anywhere on your PC work.
 | Rhythm guitar | `PART BASS` / `[ExpertDoubleBass]` (falls back to `PART RHYTHM`) |
 | Drums / Pro drums | `PART DRUMS` / `[ExpertDrums]`: 4-lane and pro drums, with 5-lane charts folded to 4 lanes |
 | 4-lane / 5-lane pad | Generated from the guitar part (or bass) |
-| Vocals | Not supported yet (the vocal audio still plays) |
+| Vocals | `PART VOCALS` in `notes.mid` (falls back to `HARM1`). Words the chart gives no pitch for become spoken notes |
 
 Supported `song.ini` options: `delay`, `hopo_frequency`, `eighthnote_hopo`, `sustain_cutoff_threshold`, `multiplier_note`, `pro_drums`, `five_lane_drums`, `preview_start_time`, `song_length`.
 
@@ -97,7 +97,8 @@ All settings are in `BepInEx\config\community.stagetour.customsongs.cfg` (create
 
 ## Not supported yet
 
-- Vocal and harmony charts
+- Vocal harmonies, vocal percussion, and vocals from `.chart` files
+- Songs with only a vocal chart
 - `.sng` packages (use extracted folders)
 - `.opus` audio (convert to `.ogg`; songs with only `.opus` audio are skipped and listed in the log)
 - Video backgrounds

@@ -10,6 +10,7 @@ using RebirthCommon.Parsing;
 using RebirthCommon.Parsing.Drums;
 using RebirthCommon.Parsing.GamePad;
 using RebirthCommon.Parsing.Guitar;
+using RebirthCommon.Parsing.Vocals;
 using RebirthCommon.Song;
 using StageTourCustomSongs.Charts;
 using StageTourCustomSongs.Library;
@@ -271,6 +272,16 @@ namespace StageTourCustomSongs.Game
                     float r = ratings.Count > 0 ? ratings.Average() : 3;
                     di.FourLanePad = PadRadar(r);
                     di.FiveLanePad = PadRadar(r);
+                }
+                // After the pads, whose rating comes from the other instruments. Only if the vocals really made it into the chart.
+                if (p.Vocals != null && chart.LeadVocals != null && !chart.LeadVocals.IsEmpty())
+                {
+                    try
+                    {
+                        di.Vocals = Il2CppUtil.Nullable(new VocalsIntensityRadar { Rating = p.Vocals.Rating, Density = p.Vocals.Density, Peak = p.Vocals.Peak, Pitch = p.Vocals.PitchRating });
+                        ratings.Add(p.Vocals.Rating);
+                    }
+                    catch (Exception e) { Plugin.L.LogWarning($"[{s.Title}] could not add the vocal rating: {e.Message}"); }
                 }
                 if (ratings.Count > 0) di.Band = ratings.Average();
             }
