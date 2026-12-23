@@ -96,6 +96,7 @@ namespace StageTourCustomSongs.Library
                     Songs[song.Id] = song;
                     songs.Add(entry);
                     KeepAlive.Add(entry);
+                    OnlineRooms.Register(entry);
                     try { SongContainer.TryAddGenres(entry.Song, genres); } catch (Exception ge) { Plugin.Verbose("TryAddGenres: " + ge.Message); }
                     added++;
                     Plugin.Verbose($"Added '{song.Artist} - {song.Title}' ({song.Id}) instruments: " +

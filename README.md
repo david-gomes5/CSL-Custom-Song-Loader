@@ -84,6 +84,7 @@ All settings are in `BepInEx\config\community.stagetour.customsongs.cfg` (create
 | `General.ExtraSongFolders` | *(empty)* | More folders to load, separated by `;` |
 | `Safety.BlockOnlineUpload` | `true` | Never start the online performance upload for custom songs. Leave this on |
 | `Safety.DisableStatSaving` | `true` | Don't record custom songs in profile stats |
+| `Safety.HideInOnlineRooms` | `true` | Hide custom songs while you are in an online room. Leave this on |
 | `Charts.GeneratePadCharts` | `true` | Create pad charts from the guitar part |
 | `Charts.ComputeDifficultyRatings` | `true` | Calculate intensity ratings at startup. Turn off to load very large libraries faster |
 | `Debug.VerboseLogging` | `false` | Extra detail in the log |
@@ -92,7 +93,7 @@ All settings are in `BepInEx\config\community.stagetour.customsongs.cfg` (create
 ## Online play
 
 - Custom songs are **offline only**. Performance uploads and stat saving are skipped for them.
-- **Don't pick custom songs in online or multiplayer rooms**: other players don't have them.
+- Custom songs are **hidden while you are in an online room**, because other players don't have them. They come back when you leave. Local multiplayer is not affected.
 - Leaderboards are empty for custom songs.
 
 ## Not supported yet
@@ -155,6 +156,7 @@ The project references BepInEx and the generated interop assemblies directly fro
 | `Audio/` | FMOD programmer-sound playback and stem mixing |
 | `Patches.cs` | Harmony patches on the game's song list, chart, audio and gameplay code |
 | `NativeHooks.cs` | Native detour that skips the online performance upload |
+| `OnlineRooms.cs` | Hides custom songs in online rooms and stops one from starting there |
 
 ### How it works
 
