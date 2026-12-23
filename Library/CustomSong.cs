@@ -86,6 +86,12 @@ namespace StageTourCustomSongs.Library
                     }
                     var stem = StemFromName(name);
                     if (stem == null) continue;
+                    // "vocals_explicit.ogg" is another version of vocals.ogg, not another part to mix in.
+                    if (name.EndsWith("_explicit") && AudioExt.Any(x => names.Contains(name.Substring(0, name.Length - 9) + x)))
+                    {
+                        Plugin.Verbose($"[{s.Title}] ignoring {Path.GetFileName(f)}, the clean version is used");
+                        continue;
+                    }
                     if (ext == ".opus")
                     {
                         Plugin.L.LogWarning($"[{s.Title}] {Path.GetFileName(f)}: .opus audio is not supported by the game's audio engine, convert it to .ogg");
