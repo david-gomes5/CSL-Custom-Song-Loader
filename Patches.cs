@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using HarmonyLib;
+using RebirthClient.Common;
 using RebirthClient.Common.Audio;
 using RebirthClient.Common.Helpers;
 using RebirthClient.Common.Song;
@@ -25,6 +26,7 @@ namespace StageTourCustomSongs
         {
             Patch(h, AccessTools.Method(typeof(SongContainer), nameof(SongContainer.LoadManifest)), postfix: nameof(LoadManifest_Postfix));
             Patch(h, AccessTools.Method(typeof(SongManager), nameof(SongManager.GetSongNode)), prefix: nameof(GetSongNode_Prefix));
+            Patch(h, AccessTools.Method(typeof(GlobalVariables), "Update"), postfix: nameof(Update_Postfix));
             Patch(h, AccessTools.Method(typeof(SongEntryExtensions.__c__DisplayClass1_0), "_LoadChart_b__0"),
                 prefix: nameof(LoadChart_Prefix), postfix: nameof(LoadChart_Postfix));
             Patch(h, AccessTools.Method(typeof(SongEntryExtensions.__c__DisplayClass3_0), "_LoadLipSync_b__0"), prefix: nameof(LoadLipSync_Prefix));
@@ -70,6 +72,8 @@ namespace StageTourCustomSongs
             catch (Exception e) { Plugin.L.LogError("GetSongNode: " + e); __result = null; }
             return false;
         }
+
+        private static void Update_Postfix() => SongLibrary.ShowFinishedCover();
 
         // ------------------------------------------------------------------ chart
 
