@@ -22,6 +22,7 @@ namespace StageTourCustomSongs
         internal static ConfigEntry<string> SongsFolder;
         internal static ConfigEntry<bool> BlockOnlineUpload;
         internal static ConfigEntry<bool> BlockAnalytics;
+        internal static ConfigEntry<bool> BlockLeaderboards;
         internal static ConfigEntry<bool> DisableStatSaving;
         internal static ConfigEntry<bool> GeneratePadCharts;
         internal static ConfigEntry<bool> GenerateCameraCuts;
@@ -51,6 +52,8 @@ namespace StageTourCustomSongs
                 "Do not start the online performance/score upload when playing a custom song. Strongly recommended.");
             BlockAnalytics = Config.Bind("Safety", "BlockAnalytics", true,
                 "Do not send the game's gameplay analytics report after playing a custom song. Official songs are not affected.");
+            BlockLeaderboards = Config.Bind("Safety", "BlockLeaderboards", true,
+                "Do not ask the game's server for leaderboards of custom songs. Official songs are not affected.");
             DisableStatSaving = Config.Bind("Safety", "DisableStatSaving", true,
                 "Mark the band as 'stat saving disabled' while playing a custom song, so it is not recorded in your profile stats.");
             GeneratePadCharts = Config.Bind("Charts", "GeneratePadCharts", true,
@@ -97,6 +100,7 @@ namespace StageTourCustomSongs
             {
                 var harmony = new Harmony(Guid);
                 Patches.Apply(harmony);
+                Game.LeaderboardBlock.Apply(harmony);
                 NativeHooks.Apply();
             }
             catch (Exception e)
