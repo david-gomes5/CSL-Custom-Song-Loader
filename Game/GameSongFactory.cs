@@ -337,23 +337,41 @@ namespace StageTourCustomSongs.Game
 
         private struct SpanWrapper { public IntPtr Begin; public int Length; }
 
-        public static unsafe Texture2D LoadAlbumArt(string path)
+        /// <summary>A quarter of the pixels of a 1024x1024 cover, which keeps memory use and loading time down.</summary>
+        public const int CoverSize = 512;
+        private static readonly byte[] BlackCover = new byte[Covers.Bc1.ChainLength(CoverSize)];
+
+        /// <summary>A black cover. The game keeps the texture it is given, so FillCover puts the picture into the same one.</summary>
+        public static Texture2D CreateCover()
+        {
+            var tex = new Texture2D(CoverSize, CoverSize, TextureFormat.DXT1, true, false);
+            tex.name = "CustomSongArt";
+            tex.hideFlags = HideFlags.DontUnloadUnusedAsset; // the game keeps using covers, so they stay loaded
+            tex.wrapMode = TextureWrapMode.Clamp;
+            Upload(tex, BlackCover, false);
+            return tex;
+        }
+
+        public static void FillCover(Texture2D tex, byte[] data) => Upload(tex, data, true);
+
+        private static unsafe void Upload(Texture2D tex, byte[] data, bool final)
+        {
+            fixed (byte* p = data) tex.LoadRawTextureData((IntPtr)p, data.Length);
+            tex.Apply(false, final); // the last one also frees the copy in main memory
+        }
+
+        /// <summary>Decodes on the main thread, which is slow. Only for pictures the background decoder can't read.</summary>
+        public static unsafe bool LoadAlbumArt(Texture2D tex, string path)
         {
             var bytes = File.ReadAllBytes(path);
             _loadImage ??= IL2CPP.ResolveICall<LoadImageInjected>("UnityEngine.ImageConversion::LoadImage_Injected");
-            var tex = new Texture2D(2, 2);
             bool ok;
             fixed (byte* p = bytes)
             {
                 var span = new SpanWrapper { Begin = (IntPtr)p, Length = bytes.Length };
                 ok = _loadImage(tex.m_CachedPtr, (IntPtr)(&span), false);
             }
-            if (!ok)
-            {
-                UnityEngine.Object.Destroy(tex);
-                return null;
-            }
-            // Covers stay loaded because the game keeps using them, so compress them to a quarter of the size or less.
+            if (!ok) return false;
             try
             {
                 if (tex.width % 4 == 0 && tex.height % 4 == 0) tex.Compress(false);
@@ -361,9 +379,7 @@ namespace StageTourCustomSongs.Game
             }
             catch (Exception e) { Plugin.Verbose("Could not compress album art: " + e.Message); }
             Plugin.Verbose($"Album art {tex.width}x{tex.height} {tex.format}");
-            tex.name = "CustomSongArt";
-            tex.hideFlags = HideFlags.DontUnloadUnusedAsset;
-            return tex;
+            return true;
         }
     }
 }

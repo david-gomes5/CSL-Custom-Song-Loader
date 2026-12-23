@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using RebirthClient.Common.Song;
 using RebirthCommon.Song;
 using StageTourCustomSongs.Charts;
+using StageTourCustomSongs.Covers;
 using StageTourCustomSongs.Game;
 using UnityEngine;
 
@@ -20,6 +21,8 @@ namespace StageTourCustomSongs.Library
         private static readonly ConcurrentDictionary<string, SongNode> Nodes = new();
         private static readonly ConcurrentDictionary<string, Texture2D> Art = new();
         private static readonly HashSet<string> ArtFailed = new();
+        private static readonly CoverQueue Covers = new(PrepareCover);
+        private static bool _coverShown;
         private static readonly List<SongEntry> KeepAlive = new();
         private static bool _injected;
 
@@ -116,28 +119,57 @@ namespace StageTourCustomSongs.Library
             if (song == null) return null;
             var node = Nodes.GetOrAdd(id, _ => GameSongFactory.CreateNode(song));
 
-            // Album art can only be created on Unity's main thread.
-            if (song.AlbumArtPath != null && Plugin.OnMainThread && !Art.ContainsKey(id))
+            // The game asks for this whenever a song's row scrolls into view and again when the song is selected, and
+            // waits for the answer. So it gets a black cover at once, and the picture is put into it when it's ready.
+            if (song.AlbumArtPath != null && Plugin.OnMainThread)
             {
-                lock (ArtFailed)
+                if (Art.ContainsKey(id)) Covers.Hurry(id);
+                else if (!ArtFailed.Contains(id))
                 {
-                    if (!ArtFailed.Contains(id))
+                    try
                     {
-                        try
-                        {
-                            var tex = GameSongFactory.LoadAlbumArt(song.AlbumArtPath);
-                            if (tex != null) { Art[id] = tex; node._AlbumArt_k__BackingField = tex; }
-                            else ArtFailed.Add(id);
-                        }
-                        catch (Exception e)
-                        {
-                            ArtFailed.Add(id);
-                            Plugin.L.LogWarning($"[{song.Title}] album art failed: {e.Message}");
-                        }
+                        var tex = GameSongFactory.CreateCover();
+                        Art[id] = tex;
+                        node._AlbumArt_k__BackingField = tex;
+                        Covers.Request(id, song.AlbumArtPath);
+                    }
+                    catch (Exception e)
+                    {
+                        ArtFailed.Add(id);
+                        Plugin.L.LogWarning($"[{song.Title}] album art failed: {e.Message}");
                     }
                 }
             }
             return node;
+        }
+
+        private static byte[] PrepareCover(string path) =>
+            Bc1.EncodeChain(WicImage.LoadSquare(path, GameSongFactory.CoverSize), GameSongFactory.CoverSize);
+
+        /// <summary>Runs every frame on the main thread. Handing over a finished cover is quick, but one per frame is plenty.</summary>
+        public static void ShowFinishedCover()
+        {
+            if (!Covers.TryTake(out var cover)) return;
+            if (!Art.TryGetValue(cover.Id, out var tex)) return;
+            try
+            {
+                if (cover.Data != null) GameSongFactory.FillCover(tex, cover.Data);
+                else
+                {
+                    Plugin.Verbose($"[{Get(cover.Id)?.Title}] {cover.Error}; trying Unity's decoder");
+                    if (!GameSongFactory.LoadAlbumArt(tex, cover.Path)) throw new System.IO.InvalidDataException(cover.Error);
+                }
+                if (_coverShown) return;
+                _coverShown = true;
+                Plugin.L.LogInfo("Album covers are loaded in the background");
+            }
+            catch (Exception e)
+            {
+                ArtFailed.Add(cover.Id);
+                Art.TryRemove(cover.Id, out _);
+                if (Nodes.TryGetValue(cover.Id, out var node)) node._AlbumArt_k__BackingField = null;
+                Plugin.L.LogWarning($"[{Get(cover.Id)?.Title}] album art failed: {e.Message}");
+            }
         }
     }
 }
