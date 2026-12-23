@@ -148,7 +148,7 @@ namespace StageTourCustomSongs.Charts
                     word.Hyphen |= item.Hyphen;
                     continue;
                 }
-                if (item.Text.Length == 0) continue;
+                if (item.Text.Length == 0 || IsBreath(item.Text)) continue;
                 item.End = Math.Min(us + SpokenUs, limit);
                 items.Add(word = item);
             }
@@ -156,6 +156,13 @@ namespace StageTourCustomSongs.Charts
             for (int i = items.Count - 2; i >= 0; i--)
                 if (items[i].Pitch == Spoken && items[i + 1].Start - items[i].Start < MinSpokenUs) items.RemoveAt(i);
             return items;
+        }
+
+        /// <summary>"Hhh!": a gasp written out in the lyrics, which nobody should have to sing.</summary>
+        internal static bool IsBreath(string text)
+        {
+            var letters = text.Where(char.IsLetterOrDigit).ToList();
+            return letters.Count >= 2 && letters.All(c => c == 'h' || c == 'H');
         }
 
         private static void ReadLyrics(Item item, List<string> texts)
