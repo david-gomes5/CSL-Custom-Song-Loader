@@ -25,6 +25,7 @@ namespace StageTourCustomSongs.Charts
         {
             var chart = new RawChart { IsMidi = true };
             var tracks = ReadFile(data, chart);
+            RawVocals lead = null, harmony = null;
 
             foreach (var t in tracks)
             {
@@ -43,6 +44,12 @@ namespace StageTourCustomSongs.Charts
                     case "PART DRUMS":
                         chart.Drums ??= ParseDrums(t, ini);
                         break;
+                    case "PART VOCALS":
+                        lead ??= ParseVocals(t);
+                        break;
+                    case "HARM1":
+                        harmony ??= ParseVocals(t);
+                        break;
                     case "EVENTS":
                         ParseEvents(t, chart);
                         break;
@@ -55,6 +62,8 @@ namespace StageTourCustomSongs.Charts
                         break;
                 }
             }
+            // The first harmony part is the lead melody, so it can stand in for a missing or empty lead part.
+            chart.Vocals = lead?.Notes.Count > 0 || harmony == null || (lead != null && harmony.Notes.Count == 0) ? lead : harmony;
             chart.Beats.Sort((a, b) => a.tick.CompareTo(b.tick));
             return chart;
         }
@@ -141,7 +150,7 @@ namespace StageTourCustomSongs.Charts
                     switch (type)
                     {
                         case 0x03:
-                            if (track.Name.Length == 0) track.Name = Latin1(d, dataStart, len);
+                            if (track.Name.Length == 0) track.Name = ReadText(d, dataStart, len);
                             break;
                         case 0x51 when len >= 3:
                             chart.Tempos.Add(new TempoChange
@@ -157,7 +166,7 @@ namespace StageTourCustomSongs.Charts
                             pos = end;
                             break;
                         default:
-                            if (type >= 0x01 && type <= 0x0F) track.Texts.Add((tick, Latin1(d, dataStart, len)));
+                            if (type >= 0x01 && type <= 0x0F) track.Texts.Add((tick, ReadText(d, dataStart, len)));
                             break;
                     }
                 }
@@ -191,11 +200,16 @@ namespace StageTourCustomSongs.Charts
             return track;
         }
 
-        private static string Latin1(byte[] d, int start, int len)
+        private static readonly Encoding StrictUtf8 = new UTF8Encoding(false, true);
+
+        /// <summary>Reads UTF-8 text, or Latin-1 if it isn't valid UTF-8.</summary>
+        private static string ReadText(byte[] d, int start, int len)
         {
             len = Math.Max(0, Math.Min(len, d.Length - start));
-            try { return Encoding.UTF8.GetString(d, start, len); }
-            catch { return Encoding.Latin1.GetString(d, start, len); }
+            // Some converters cut a two-byte UTF-8 letter in half. The letter is lost, so drop what is left of it.
+            if (len > 0 && d[start + len - 1] == 0xC3) len--;
+            try { return StrictUtf8.GetString(d, start, len); }
+            catch (DecoderFallbackException) { return Encoding.Latin1.GetString(d, start, len); }
         }
 
         private static List<TickRange> Ranges(MidiTrack t, int note) =>
@@ -356,6 +370,23 @@ namespace StageTourCustomSongs.Charts
                 foreach (var r in Ranges(t, note))
                     fills[r.Start] = Math.Max(fills.TryGetValue(r.Start, out var e) ? e : 0, r.End);
             foreach (var kv in fills) part.Fills.Add(new TickRange(kv.Key, kv.Value));
+            return part;
+        }
+
+        // ------------------------------------------------------------------ vocals
+
+        private static RawVocals ParseVocals(MidiTrack t)
+        {
+            var part = new RawVocals();
+            foreach (var n in t.Notes)
+                if (n.Note >= VocalProcessor.MinPitch && n.Note <= VocalProcessor.MaxPitch)
+                    part.Notes.Add(new RawVocalNote { Tick = n.Start, Length = n.End - n.Start, Pitch = n.Note });
+            // Lyrics can be lyric or text events. Text in brackets is for the singer's animations.
+            foreach (var (tick, text) in t.Texts)
+                if (!text.TrimStart().StartsWith("[") && text.Trim().Length > 0) part.Lyrics.Add((tick, text));
+            part.Phrases.AddRange(Ranges(t, 105));
+            part.Phrases.AddRange(Ranges(t, 106));
+            part.StarPower.AddRange(Ranges(t, 116));
             return part;
         }
 

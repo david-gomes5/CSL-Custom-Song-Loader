@@ -31,7 +31,7 @@ namespace StageTourCustomSongs.Library
         /// <summary>Stem -> one or more audio files (several files get mixed down on first play).</summary>
         public readonly Dictionary<Stem, List<string>> Audio = new();
 
-        public bool HasGuitar, HasRhythm, RhythmIsBass, HasDrums, ProDrums, HasPads;
+        public bool HasGuitar, HasRhythm, RhythmIsBass, HasDrums, ProDrums, HasPads, HasVocals;
 
         /// <summary>The stem holding the bass. Guitar Hero songs often keep it in rhythm.ogg and have no bass.ogg.</summary>
         public Stem BassStem => !Audio.ContainsKey(Stem.Bass) && Audio.ContainsKey(Stem.Rhythm) ? Stem.Rhythm : Stem.Bass;
@@ -86,6 +86,12 @@ namespace StageTourCustomSongs.Library
                     }
                     var stem = StemFromName(name);
                     if (stem == null) continue;
+                    // "vocals_explicit.ogg" is another version of vocals.ogg, not another part to mix in.
+                    if (name.EndsWith("_explicit") && AudioExt.Any(x => names.Contains(name.Substring(0, name.Length - 9) + x)))
+                    {
+                        Plugin.Verbose($"[{s.Title}] ignoring {Path.GetFileName(f)}, the clean version is used");
+                        continue;
+                    }
                     if (ext == ".opus")
                     {
                         Plugin.L.LogWarning($"[{s.Title}] {Path.GetFileName(f)}: .opus audio is not supported by the game's audio engine, convert it to .ogg");
@@ -128,6 +134,7 @@ namespace StageTourCustomSongs.Library
             HasDrums = chart.Drums != null;
             ProDrums = chart.Drums != null && !chart.Drums.Legacy;
             HasPads = chart.FourPad != null;
+            HasVocals = chart.Vocals != null;
             Bpm = chart.FirstBpm;
             long iniLen = Ini.Long("song_length", 0);
             LengthMs = iniLen > 0 ? iniLen : Math.Max(1000, chart.EndUs / 1000);
