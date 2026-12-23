@@ -141,7 +141,7 @@ namespace StageTourCustomSongs.Charts
                     switch (type)
                     {
                         case 0x03:
-                            if (track.Name.Length == 0) track.Name = Latin1(d, dataStart, len);
+                            if (track.Name.Length == 0) track.Name = ReadText(d, dataStart, len);
                             break;
                         case 0x51 when len >= 3:
                             chart.Tempos.Add(new TempoChange
@@ -157,7 +157,7 @@ namespace StageTourCustomSongs.Charts
                             pos = end;
                             break;
                         default:
-                            if (type >= 0x01 && type <= 0x0F) track.Texts.Add((tick, Latin1(d, dataStart, len)));
+                            if (type >= 0x01 && type <= 0x0F) track.Texts.Add((tick, ReadText(d, dataStart, len)));
                             break;
                     }
                 }
@@ -191,11 +191,16 @@ namespace StageTourCustomSongs.Charts
             return track;
         }
 
-        private static string Latin1(byte[] d, int start, int len)
+        private static readonly Encoding StrictUtf8 = new UTF8Encoding(false, true);
+
+        /// <summary>Reads UTF-8 text, or Latin-1 if it isn't valid UTF-8.</summary>
+        private static string ReadText(byte[] d, int start, int len)
         {
             len = Math.Max(0, Math.Min(len, d.Length - start));
-            try { return Encoding.UTF8.GetString(d, start, len); }
-            catch { return Encoding.Latin1.GetString(d, start, len); }
+            // Some converters cut a two-byte UTF-8 letter in half. The letter is lost, so drop what is left of it.
+            if (len > 0 && d[start + len - 1] == 0xC3) len--;
+            try { return StrictUtf8.GetString(d, start, len); }
+            catch (DecoderFallbackException) { return Encoding.Latin1.GetString(d, start, len); }
         }
 
         private static List<TickRange> Ranges(MidiTrack t, int note) =>
