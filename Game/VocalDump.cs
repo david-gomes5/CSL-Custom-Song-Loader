@@ -25,10 +25,9 @@ namespace StageTourCustomSongs.Game
             sb.AppendLine($"# {song.Id}, {track.TrackCount} part(s), tuning {track.TuningInMidiCents}, last note {Il2CppUtil.Us(chart._noteEndTime)}, end {Il2CppUtil.Us(chart._endTime)}");
             Part(sb, "rating", () =>
             {
-                var rating = song.Difficulties.Vocals;
-                if (!rating.HasValue) { sb.AppendLine("rating none"); return; }
-                var r = rating.Value;
-                sb.AppendLine($"rating {r.Rating} density {r.Density} peak {r.Peak} pitch {r.Pitch} breath {r.Breath} talkie {r.Talkie} position {r.PeakPosition}");
+                sb.AppendLine(Rating(song) is VocalsIntensityRadar r
+                    ? $"rating {r.Rating} density {r.Density} peak {r.Peak} pitch {r.Pitch} breath {r.Breath} talkie {r.Talkie} position {r.PeakPosition}"
+                    : "rating none");
             });
             for (int p = 0; p < track.TrackCount; p++)
             {
@@ -58,6 +57,39 @@ namespace StageTourCustomSongs.Game
             var file = Path.Combine(folder, string.Concat(song.Id.Split(Path.GetInvalidFileNameChars())) + ".txt");
             File.WriteAllText(file, sb.ToString());
             Plugin.L.LogInfo("Vocal dump written: " + file);
+        }
+
+        /// <summary>
+        /// The vocal rating, read straight from memory. The generated Nullable property can't be used: IL2CPP boxes a
+        /// Nullable as the value inside it, and the wrapper then reads the wrong bytes.
+        /// </summary>
+        private static VocalsIntensityRadar? Rating(SongEntry song)
+        {
+            var info = song.Difficulties;
+            IntPtr nullable = Il2CppUtil.ClassOf<Il2CppSystem.Nullable<VocalsIntensityRadar>>();
+            byte* data = (byte*)IL2CPP.il2cpp_object_unbox(info.Pointer) + Il2CppUtil.FieldOffset(Il2CppUtil.ClassOf<DifficultyInfo>(), "Vocals");
+            if (!*(bool*)(data + Il2CppUtil.FieldOffset(nullable, "hasValue"))) return null;
+            return *(VocalsIntensityRadar*)(data + Il2CppUtil.FieldOffset(nullable, "value"));
+        }
+
+        /// <summary>Writes the vocal ratings of all the given songs to BepInEx/vocal_dumps/ratings.tsv.</summary>
+        public static void DumpRatings(Il2CppSystem.Collections.Generic.List<SongEntry> songs)
+        {
+            var sb = new StringBuilder("id\trating\tdensity\tpeak\tpitch\tbreath\ttalkie\n");
+            int rated = 0;
+            for (int i = 0; i < songs.Count; i++)
+            {
+                if (Rating(songs[i]) is VocalsIntensityRadar r)
+                {
+                    rated++;
+                    sb.Append(FormattableString.Invariant($"{songs[i].Id}\t{r.Rating}\t{r.Density}\t{r.Peak}\t{r.Pitch}\t{r.Breath}\t{r.Talkie}\n"));
+                }
+                else sb.Append($"{songs[i].Id}\tnone\n");
+            }
+            var folder = Path.Combine(Paths.BepInExRootPath, "vocal_dumps");
+            Directory.CreateDirectory(folder);
+            File.WriteAllText(Path.Combine(folder, "ratings.tsv"), sb.ToString());
+            Plugin.L.LogInfo($"Vocal ratings written: {rated} of {songs.Count} songs have one");
         }
 
         private delegate string Describe(byte* element);

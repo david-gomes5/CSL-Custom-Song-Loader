@@ -87,7 +87,7 @@ All settings are in `BepInEx\config\community.stagetour.customsongs.cfg` (create
 | `Charts.GeneratePadCharts` | `true` | Create pad charts from the guitar part |
 | `Charts.ComputeDifficultyRatings` | `true` | Calculate intensity ratings at startup. Turn off to load very large libraries faster |
 | `Debug.VerboseLogging` | `false` | Extra detail in the log |
-| `Debug.DumpOfficialChart` | `false` | Log how the next official song's chart is stored, and write the vocals of every song you play to `BepInEx\vocal_dumps` (developer use) |
+| `Debug.DumpOfficialChart` | `false` | Log how the next official song's chart is stored, and write the vocals of every song you play, and all vocal ratings, to `BepInEx\vocal_dumps` (developer use) |
 
 ## Online play
 

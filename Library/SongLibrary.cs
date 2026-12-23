@@ -107,6 +107,11 @@ namespace StageTourCustomSongs.Library
                     Plugin.L.LogError($"Failed to add '{song.Folder}': {e}");
                 }
             }
+            if (Plugin.DumpOfficialChart.Value)
+            {
+                try { VocalDump.DumpRatings(songs); }
+                catch (Exception e) { Plugin.L.LogWarning("Could not write the vocal ratings: " + e.Message); }
+            }
             Plugin.L.LogInfo($"Added {added} custom song(s) in {sw.ElapsedMilliseconds} ms");
         }
 
