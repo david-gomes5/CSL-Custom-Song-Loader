@@ -1,9 +1,5 @@
 using System;
-using System.Collections.Concurrent;
-using System.Runtime.InteropServices;
-using BepInEx.Unity.IL2CPP.Hook;
 using HarmonyLib;
-using Il2CppInterop.Common;
 using RebirthClient.Common;
 using RebirthClient.Common.Loading;
 using RebirthClient.Common.Playlists;
@@ -19,33 +15,20 @@ using MusicLibraryPage = RebirthClient.Menu.MusicLibrary.MusicLibrary;
 namespace StageTourCustomSongs
 {
     /// <summary>
-    /// Keeps custom songs out of online rooms, because the other players don't have them. The songs stay in the
-    /// game's list, so its sorting is untouched. They only fail the library's own filter check while
-    /// SocialManager.IsInRoom is true, exactly as if a filter had excluded them.
+    /// Keeps custom songs out of online rooms, because the other players don't have them. <see cref="SongListFilter"/>
+    /// hides them while SocialManager.IsInRoom is true, and the checks here stop one that was picked some other way.
     /// </summary>
     internal static unsafe class OnlineRooms
     {
-        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-        private delegate byte SatisfiesFiltersFn(IntPtr self, IntPtr methodInfo);
-
-        private static SatisfiesFiltersFn _filterHook;
-        private static SatisfiesFiltersFn _filterOriginal;
-        private static INativeDetour _filterDetour;
-
-        // SongLibrary keeps these entries alive and the game's GC doesn't move objects, so the addresses stay valid.
-        private static readonly ConcurrentDictionary<IntPtr, byte> CustomEntries = new();
-
         private static readonly RoomGate Gate = new(ReadRoomState, message => Plugin.L.LogWarning(
             "Could not tell whether you are in an online room, so custom songs are NOT being hidden. " +
             "Don't pick custom songs in online rooms. Reason: " + message));
 
-        private static MusicLibraryPage _library;
         private static string _selectionBeforeRoom;
         private static bool _enabled;
 
-        private static bool Hiding => _enabled && Gate.InRoom;
-
-        public static void Register(SongEntry entry) => CustomEntries[entry.Pointer] = 0;
+        /// <summary>True while custom songs must not be shown or played because of an online room.</summary>
+        internal static bool Hiding => _enabled && Gate.InRoom;
 
         public static void Apply(Harmony h)
         {
@@ -56,9 +39,7 @@ namespace StageTourCustomSongs
             }
             _enabled = true;
 
-            bool ok = HookFilter();
-            ok &= Patch(h, typeof(SearchContext), "set_Argument", postfix: nameof(Search_Postfix));
-            ok &= Patch(h, typeof(MusicLibraryPage), "OnEnable", postfix: nameof(LibraryOpened_Postfix));
+            bool ok = SongListFilter.Installed;
             ok &= Patch(h, typeof(GlobalVariables), "Update", postfix: nameof(Update_Postfix));
             ok &= Patch(h, typeof(SongListItem), "OnSubmit", prefix: nameof(Submit_Prefix));
             ok &= Patch(h, typeof(MusicLibraryPage), "BuildMultiplayerPlaylist", postfix: nameof(BuildPlaylist_Postfix));
@@ -109,67 +90,18 @@ namespace StageTourCustomSongs
                 }
                 else
                 {
-                    Plugin.L.LogInfo("Left the online room: custom songs are back.");
-                    if (_selectionBeforeRoom != null) MusicLibraryPage._selectedSongId = _selectionBeforeRoom;
+                    bool shown = Plugin.ShowCustomSongs.Value;
+                    Plugin.L.LogInfo(shown ? "Left the online room: custom songs are back."
+                        : "Left the online room: custom songs stay hidden, because they are switched off in the settings.");
+                    if (shown && _selectionBeforeRoom != null) MusicLibraryPage._selectedSongId = _selectionBeforeRoom;
                     _selectionBeforeRoom = null;
                 }
-                RefreshOpenLibrary();
+                SongListFilter.RefreshOpenLibrary();
             }
             catch (Exception e)
             {
                 Plugin.L.LogWarning("Could not refresh the song library after a room change. Reopen it to update the list: " + e.Message);
             }
-        }
-
-        // ------------------------------------------------------------------ song library
-
-        /// <summary>
-        /// SongEntry.SatisfiesFilters decides which songs, sections and filter buttons the library shows. It runs for
-        /// every song on each refresh, so this is a raw detour that only compares pointers for official songs.
-        /// </summary>
-        private static bool HookFilter()
-        {
-            try
-            {
-                var method = typeof(SongEntry).GetMethod("SatisfiesFilters") ?? throw new MissingMethodException("SongEntry.SatisfiesFilters not found");
-                var field = Il2CppInteropUtils.GetIl2CppMethodInfoPointerFieldForGeneratedMethod(method);
-                var fn = *(IntPtr*)(IntPtr)field.GetValue(null);
-                if (fn == IntPtr.Zero) throw new InvalidOperationException("method pointer is null");
-                _filterHook = SatisfiesFilters;
-                _filterDetour = INativeDetour.CreateAndApply(fn, _filterHook, out _filterOriginal);
-                return true;
-            }
-            catch (Exception e)
-            {
-                Plugin.L.LogError("Online room block: could not hook the song library filter: " + e.Message);
-                return false;
-            }
-        }
-
-        private static byte SatisfiesFilters(IntPtr self, IntPtr methodInfo) =>
-            CustomEntries.ContainsKey(self) && Hiding ? (byte)0 : _filterOriginal(self, methodInfo);
-
-        /// <summary>Search looks through every song and ignores the filters, so its results need their own pass.</summary>
-        private static void Search_Postfix(SearchContext __instance)
-        {
-            try
-            {
-                if (!Hiding) return;
-                var results = __instance._searchResults;
-                for (int i = results.Count - 1; i >= 0; i--)
-                    if (SongLibrary.IsCustom(results[i]?.Id)) results.RemoveAt(i);
-            }
-            catch (Exception e) { Plugin.L.LogWarning("Could not remove custom songs from the search results: " + e.Message); }
-        }
-
-        private static void LibraryOpened_Postfix(MusicLibraryPage __instance) => _library = __instance;
-
-        private static void RefreshOpenLibrary()
-        {
-            if (_library == null || !_library.isActiveAndEnabled) return; // opening it builds a fresh list anyway
-            var search = _library._songList._searching?.Argument;
-            if (string.IsNullOrEmpty(search)) _library.RefreshSongList();
-            else _library.Search(search);
         }
 
         // ------------------------------------------------------------------ safety net
