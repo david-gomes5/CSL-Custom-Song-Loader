@@ -20,6 +20,7 @@ namespace StageTourCustomSongs
         internal static int MainThreadId;
 
         internal static ConfigEntry<string> SongsFolder;
+        internal static ConfigEntry<bool> ShowCustomSongs;
         internal static ConfigEntry<bool> BlockOnlineUpload;
         internal static ConfigEntry<bool> BlockAnalytics;
         internal static ConfigEntry<bool> DisableStatSaving;
@@ -48,6 +49,9 @@ namespace StageTourCustomSongs
             ExtraSongFolders = Config.Bind("General", "ExtraSongFolders", "",
                 "More folders to load songs from, separated by ; (for example an existing Clone Hero or YARG library: " +
                 "C:\\Games\\Clone Hero\\Songs;D:\\Songs). Sub-folders are scanned too. Leave empty to only use SongsFolder.");
+            ShowCustomSongs = Config.Bind("General", "ShowCustomSongs", true,
+                "Show custom songs in the song list. Turn off to see only the official songs. The game's general settings have a switch for this, " +
+                "which works without a restart.");
             BlockOnlineUpload = Config.Bind("Safety", "BlockOnlineUpload", true,
                 "Do not start the online performance/score upload when playing a custom song. Strongly recommended.");
             BlockAnalytics = Config.Bind("Safety", "BlockAnalytics", true,
@@ -102,7 +106,9 @@ namespace StageTourCustomSongs
                 var harmony = new Harmony(Guid);
                 Patches.Apply(harmony);
                 NativeHooks.Apply();
+                SongListFilter.Apply(harmony);
                 OnlineRooms.Apply(harmony);
+                SettingsRow.Apply(harmony);
             }
             catch (Exception e)
             {
